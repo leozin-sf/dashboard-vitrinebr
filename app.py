@@ -396,11 +396,69 @@ det = (ent[ent["atrasado"] == True]  # noqa: E712
                         "cidade_cliente": "Cidade", "uf_lojista": "UF lojista",
                         "categoria": "Categoria", "faturamento": "Valor (R$)",
                         "postagem_atrasada": "Lojista postou atrasado", "nota": "Nota"}))
+total_atrasados = len(det)
+
+
+def intervalo_datas(rotulo, serie, chave):
+    """Seletor de intervalo de datas; devolve (início, fim exclusivo) ou None."""
+    s = serie.dropna()
+    if s.empty:
+        return None
+    lo, hi = s.min().date(), s.max().date()
+    v = st.date_input(rotulo, value=(lo, hi), min_value=lo, max_value=hi,
+                      format="DD/MM/YYYY", key=chave)
+    if isinstance(v, tuple) and len(v) == 2:
+        return pd.Timestamp(v[0]), pd.Timestamp(v[1]) + pd.Timedelta(days=1)
+    return None
+
+
+if not det.empty:
+    with st.expander("🔎 Filtrar a tabela", expanded=False):
+        a1, a2, a3 = st.columns(3)
+        with a1:
+            r_prev = intervalo_datas("Data prevista", det["Prevista"], "f_prev")
+        with a2:
+            r_ent = intervalo_datas("Data de entrega", det["Entregue"], "f_ent")
+        with a3:
+            cidades = st.multiselect("Cidade", sorted(det["Cidade"].dropna().unique()),
+                                     placeholder="Todas", key="f_cid")
+
+        b1, b2, b3, b4 = st.columns([1.2, 1.2, 1, 1.1])
+        with b1:
+            amin, amax = int(det["Dias de atraso"].min()), int(det["Dias de atraso"].max())
+            r_atraso = (st.slider("Dias de atraso", amin, amax, (amin, amax), key="f_atr")
+                        if amax > amin else (amin, amax))
+        with b2:
+            vmin = float(det["Valor (R$)"].min() // 1)
+            vmax = float(-(-det["Valor (R$)"].max() // 1))
+            r_valor = (st.slider("Valor (R$)", vmin, vmax, (vmin, vmax), step=1.0,
+                                 format="R$ %.0f", key="f_val")
+                       if vmax > vmin else (vmin, vmax))
+        with b3:
+            postou = st.radio("Lojista postou atrasado?", ["Todos", "Sim", "Não"],
+                              horizontal=True, key="f_post")
+        with b4:
+            r_nota = st.slider("Nota", 1.0, 5.0, (1.0, 5.0), step=0.5, key="f_nota")
+            sem_nota = st.checkbox("Incluir pedidos sem nota", value=True, key="f_semnota")
+
+    if r_prev:
+        det = det[(det["Prevista"] >= r_prev[0]) & (det["Prevista"] < r_prev[1])]
+    if r_ent:
+        det = det[(det["Entregue"] >= r_ent[0]) & (det["Entregue"] < r_ent[1])]
+    if cidades:
+        det = det[det["Cidade"].isin(cidades)]
+    det = det[det["Dias de atraso"].between(*r_atraso)]
+    det = det[det["Valor (R$)"].between(*r_valor)]
+    if postou != "Todos":
+        det = det[det["Lojista postou atrasado"] == (postou == "Sim")]
+    det = det[det["Nota"].between(*r_nota) | (sem_nota & det["Nota"].isna())]
 
 t1, t2 = st.columns([4, 1])
 with t1:
-    st.caption(f"{len(det):,} pedidos atrasados no filtro atual · ordenados pelo maior atraso"
-               .replace(",", "."))
+    filtro_tab = ("" if len(det) == total_atrasados
+                  else f" · {len(det):,} após filtros da tabela".replace(",", "."))
+    st.caption(f"{total_atrasados:,} pedidos atrasados no filtro atual".replace(",", ".")
+               + filtro_tab + " · ordenados pelo maior atraso")
 with t2:
     st.download_button("⬇️ Exportar CSV", det.to_csv(index=False, sep=";", decimal=",")
                        .encode("utf-8-sig"), "pedidos_atrasados.csv", "text/csv",
