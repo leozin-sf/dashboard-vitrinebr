@@ -1,0 +1,22 @@
+# Dados brutos (61 MB) — o dashboard usa apenas data/processed/
+data/raw/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Segredos do Streamlit
+.streamlit/secrets.toml
+
+# Sistema / editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Arquivos temporários do Office
+~$*
